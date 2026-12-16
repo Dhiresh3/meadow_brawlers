@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Meadow Brawlers</title>
-<meta name="claude:search" content="A funny 2D side-scrolling brawler in a soft hand-painted Ghibli-like style. A big-headed kid fights waves of silly blob bots with a sword, a bubble blaster, kicks and a giggle-blast special. Earn points to level up, then spend coins in the shop. Playable with keyboard or touch buttons. Similar to a kid-friendly beat-em-up.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#efe6cc;--fg:#33382b;--card:#fffaf0;--acc:#5f9e6e;--btn:#f08a5d;--btnfg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -25,7 +24,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .hint{font-size:13px;opacity:.8;padding:0 12px 14px;text-align:center}
 #save-status{position:fixed;top:10px;right:10px;background:rgba(0,0,0,0.7);color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;display:none}
 </style></head><body>
-<div id="save-status">💾 Saved!</div>
+<div id="save-status">Saved!</div>
 <div id="wrap"><canvas id="c" width="800" height="450" aria-label="Game"></canvas><div id="ui"></div></div>
 <div id="pad">
 <div><button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="ArrowUp" aria-label="Jump">⤒</button></div>
@@ -36,7 +35,6 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 const API_URL = '/api';
 const PLAYER_ID = 'default_save';
 
-// Sound System using Web Audio API
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playSound(type) {
   if(audioCtx.state === 'suspended') audioCtx.resume();
@@ -115,7 +113,6 @@ function playSound(type) {
   }
 }
 
-// Database Functions
 async function saveGame() {
   try {
     const data = {
@@ -129,7 +126,7 @@ async function saveGame() {
       food_count: S.food,
       weapon: S.w
     };
-    const response = await fetch(`${API_URL}/save`, {
+    const response = await fetch(API_URL + '/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -145,7 +142,7 @@ async function saveGame() {
 
 async function loadGame() {
   try {
-    const response = await fetch(`${API_URL}/load?player_id=${PLAYER_ID}`);
+    const response = await fetch(API_URL + '/load?player_id=' + PLAYER_ID);
     const result = await response.json();
     if(result.success && result.data) {
       const d = result.data;
@@ -167,7 +164,7 @@ async function loadGame() {
 
 async function resetGame() {
   try {
-    await fetch(`${API_URL}/reset`, {
+    await fetch(API_URL + '/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ player_id: PLAYER_ID })
@@ -175,7 +172,6 @@ async function resetGame() {
   } catch(e) { console.log('Reset failed:', e); }
 }
 
-// Game code
 const $=id=>document.getElementById(id),C=$('c'),X=C.getContext('2d'),W=800,H=450,G=372;
 let K={},T=0,mode='menu',S,P,B=[],BU=[],TX=[],spawnT=0,shake=0,lvPts=0,last=0;
 addEventListener('keydown',e=>{K[e.code]=1;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()});
@@ -232,7 +228,6 @@ function shop(bonus){mode='shop';let h='<div class="card"><h2>'+(bonus>0?'Level 
  items().forEach((it,i)=>{h+='<div class="item"><span><b>'+it.n+'</b><small>'+it.d+'</small></span><button onclick="buy('+i+')" '+(S.coins<it.c||!it.ok?'disabled':'')+'>'+(it.ok?'🪙 '+it.c:'MAX')+'</button></div>'});
  ui(h+'<button onclick="startLevel()">'+(bonus>0?'Go to level '+S.lvl:'Back to level '+S.lvl)+'</button></div>')}
 function menu(){ui('<div class="card"><h1>Meadow Brawlers 🌿</h1><p>A kid with a very big head vs. very silly blob bots.<br>Score points to level up, earn coins, shop for cool stuff.</p><p><small>Fill the Giggle meter by hitting bots, then press L (✨) for a mega blast.</small></p><button onclick="newGame()">New Game</button><button onclick="continueGame()">Continue</button></div>')}
-// drawing
 function ell(x,y,rx,ry,c){X.fillStyle=c;X.beginPath();X.ellipse(x,y,rx,ry,0,0,7);X.fill()}
 function txt(s,x,y,sz,c,a){X.font='bold '+sz+'px Trebuchet MS,sans-serif';X.textAlign=a||'center';X.lineWidth=4;X.strokeStyle='rgba(40,40,30,.7)';X.strokeText(s,x,y);X.fillStyle=c;X.fillText(s,x,y)}
 function bg(){const L=(S?S.lvl:1)-1,p=PAL[L%4],g=X.createLinearGradient(0,0,0,G);g.addColorStop(0,p[0]);g.addColorStop(1,p[1]);X.fillStyle=g;X.fillRect(0,0,W,H);
@@ -268,7 +263,7 @@ function bot(b){X.save();X.translate(b.x,b.y);const sq=1+Math.sin(T*8+b.x)*.04;X
  else{X.fillStyle='#f0a030';X.beginPath();X.moveTo(-14,-48);X.lineTo(14,-48);X.lineTo(0,-72);X.fill()}
  X.restore();
  if(b.boss||b.hp<b.m){const w=44*b.s;X.fillStyle='rgba(0,0,0,.4)';X.fillRect(b.x-w/2,b.y-62*b.s-26,w,6);X.fillStyle='#ff7a7a';X.fillRect(b.x-w/2,b.y-62*b.s-26,w*Math.max(0,b.hp/b.m),6)}}
-function bar(x,y,w,v,c,l){X.fillStyle='rgba(30,30,20,.55)';X.fillRect(x,y,w,12);X.fillStyle=c;X.fillRect(x,y,w*Math.max(0,Math.min(1,v)),12);txt(l,x,y-3,12,'#fff','left')}
+function bar(x,y,w,v,c,l){X.fillStyle='rgba(30,30,20,.55)');X.fillRect(x,y,w,12);X.fillStyle=c;X.fillRect(x,y,w*Math.max(0,Math.min(1,v)),12);txt(l,x,y-3,12,'#fff','left')}
 function draw(){X.save();if(shake>0)X.translate((Math.random()-.5)*shake*20,(Math.random()-.5)*shake*20);bg();
  if(S&&P){const all=[...B.map(b=>({y:b.y,f:()=>bot(b)})),{y:P.y,f:kid}].sort((a,b)=>a.y-b.y);all.forEach(o=>o.f());
   for(const u of BU){ell(u.x,u.y,u.own?7:8,u.own?7:8,u.own?'#a8dcff':'#ff9f6b');ell(u.x-2,u.y-2,2,2,'#fff')}
@@ -280,6 +275,5 @@ function draw(){X.save();if(shake>0)X.translate((Math.random()-.5)*shake*20,(Mat
  X.restore()}
 function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;if(mode=='play')upd(dt);else T+=dt;draw();requestAnimationFrame(loop)}
 menu();requestAnimationFrame(loop);
-// Auto-save before closing
 window.addEventListener('beforeunload', ()=>{if(S)saveGame()});
 </script></body></html>
