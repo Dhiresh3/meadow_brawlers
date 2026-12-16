@@ -175,7 +175,7 @@ async function resetGame() {
 const $=id=>document.getElementById(id),C=$('c'),X=C.getContext('2d'),W=800,H=450,G=372;
 let K={},T=0,mode='menu',S,P,B=[],BU=[],TX=[],spawnT=0,shake=0,lvPts=0,last=0;
 addEventListener('keydown',e=>{K[e.code]=1;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()});
-addEventListener('keyup',e=>K[e.code]=0});
+addEventListener('keyup',e=>K[e.code]=0);
 document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=1});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>{if(k!='KeyQ'&&k!='KeyH')K[k]=0}))});
 const pr=(...c)=>c.some(k=>K[k]),goal=()=>80+S.lvl*50,rnd=n=>Math.random()*n|0;
 const POW=['BONK!','POW!','BOING!','SPLAT!','WHACK!','OOF!','PFFT!','ZAP!'],COLS=['#8fbf7f','#f2b3c4','#9ec5e8','#f5d27a','#c3a6e0'],HATS=['party','top','leaf','cone'];
@@ -263,9 +263,11 @@ function bot(b){X.save();X.translate(b.x,b.y);const sq=1+Math.sin(T*8+b.x)*.04;X
  else{X.fillStyle='#f0a030';X.beginPath();X.moveTo(-14,-48);X.lineTo(14,-48);X.lineTo(0,-72);X.fill()}
  X.restore();
  if(b.boss||b.hp<b.m){const w=44*b.s;X.fillStyle='rgba(0,0,0,.4)';X.fillRect(b.x-w/2,b.y-62*b.s-26,w,6);X.fillStyle='#ff7a7a';X.fillRect(b.x-w/2,b.y-62*b.s-26,w*Math.max(0,b.hp/b.m),6)}}
-function bar(x,y,w,v,c,l){X.fillStyle='rgba(30,30,20,.55)');X.fillRect(x,y,w,12);X.fillStyle=c;X.fillRect(x,y,w*Math.max(0,Math.min(1,v)),12);txt(l,x,y-3,12,'#fff','left')}
+function bar(x,y,w,v,c,l){X.fillStyle='rgba(30,30,20,.55)';
+X.fillRect(x,y,w,12);X.fillStyle=c;X.fillRect(x,y,w*Math.max(0,Math.min(1,v)),12);txt(l,x,y-3,12,'#fff','left')}
 function draw(){X.save();if(shake>0)X.translate((Math.random()-.5)*shake*20,(Math.random()-.5)*shake*20);bg();
- if(S&&P){const all=[...B.map(b=>({y:b.y,f:()=>bot(b)})),{y:P.y,f:kid}].sort((a,b)=>a.y-b.y);all.forEach(o=>o.f());
+ if(S&&P)
+ {const all=[...B.map(b=>({y:b.y,f:()=>bot(b)})),{y:P.y,f:kid}].sort((a,b)=>a.y-b.y);all.forEach(o=>o.f());
   for(const u of BU){ell(u.x,u.y,u.own?7:8,u.own?7:8,u.own?'#a8dcff':'#ff9f6b');ell(u.x-2,u.y-2,2,2,'#fff')}
   if(P.sp>0){X.strokeStyle='rgba(255,230,120,'+P.sp+')';X.lineWidth=10;for(let i=0;i<3;i++){X.beginPath();X.arc(P.x,P.y-40,(.6-P.sp)*420+i*25,0,7);X.stroke()}}
   for(const t of TX)txt(t.s,t.x,t.y,t.s.length>12?24:20,t.c);
