@@ -4,7 +4,11 @@ import mysql.connector
 import os
 from config import DB_CONFIG
 
-app = Flask(__name__, static_folder='../static')
+# Get the absolute path to the static folder
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+STATIC_FOLDER = os.path.join(BASE_DIR, '..', 'static')
+
+app = Flask(__name__, static_folder=STATIC_FOLDER)
 CORS(app)
 
 def get_db_connection():
@@ -12,7 +16,7 @@ def get_db_connection():
 
 @app.route('/')
 def index():
-    return send_from_directory('../static', 'game.html')
+    return send_from_directory(STATIC_FOLDER, 'game.html')
 
 @app.route('/api/save', methods=['POST'])
 def save_game():
