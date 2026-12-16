@@ -1,281 +1,1210 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<title>Meadow Brawlers</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>
-:root{--bg:#efe6cc;--fg:#33382b;--card:#fffaf0;--acc:#5f9e6e;--btn:#f08a5d;--btnfg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b2a25;--fg:#f0e9d2;--card:#2a3b33;--acc:#8fd1a0;--btn:#e0764a}}
-:root[data-theme="dark"]{--bg:#1b2a25;--fg:#f0e9d2;--card:#2a3b33;--acc:#8fd1a0;--btn:#e0764a}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:"Trebuchet MS",Georgia,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
-#wrap{position:relative;width:100%;max-width:900px}
-canvas{width:100%;display:block;touch-action:none;border-radius:0 0 18px 18px;background:#bfe3f5}
-#ui{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(30,40,30,.35);overflow:auto}
-.card{background:var(--card);color:var(--fg);padding:18px 22px;border-radius:22px 8px 22px 8px;max-width:88%;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.18)}
-.card h1{margin:0 0 6px;font-size:clamp(24px,5vw,38px)}.card h2{margin:0 0 6px}.card p{margin:6px 0;line-height:1.4}
-button{font:inherit;font-weight:bold;background:var(--btn);color:var(--btnfg);border:0;border-radius:14px;padding:10px 16px;margin:4px;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25)}
-button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.25)}button:disabled{opacity:.45;cursor:not-allowed}
-button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.item{display:flex;gap:10px;align-items:center;justify-content:space-between;text-align:left;margin:6px 0}
-.item small{display:block;opacity:.75}
-#pad{display:flex;justify-content:space-between;gap:8px;width:100%;max-width:900px;padding:10px;box-sizing:border-box;user-select:none;-webkit-user-select:none}
-#pad div{display:flex;gap:8px;flex-wrap:wrap}
-#pad button{width:58px;height:58px;font-size:22px;padding:0;margin:0;touch-action:none}
-.hint{font-size:13px;opacity:.8;padding:0 12px 14px;text-align:center}
-#save-status{position:fixed;top:10px;right:10px;background:rgba(0,0,0,0.7);color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;display:none}
-</style></head><body>
-<div id="save-status">Saved!</div>
-<div id="wrap"><canvas id="c" width="800" height="450" aria-label="Game"></canvas><div id="ui"></div></div>
-<div id="pad">
-<div><button data-k="ArrowLeft" aria-label="Left">◀</button><button data-k="ArrowRight" aria-label="Right">▶</button><button data-k="ArrowUp" aria-label="Jump">⤒</button></div>
-<div><button data-k="KeyQ" aria-label="Switch weapon">🔁</button><button data-k="KeyH" aria-label="Eat onigiri">🍙</button><button data-k="KeyL" aria-label="Special">✨</button><button data-k="KeyK" aria-label="Kick">🦶</button><button data-k="KeyJ" aria-label="Attack">⚔️</button></div>
-</div>
-<p class="hint">Keys: A/D or ←/→ move · W/↑/Space jump · J attack · K kick · L special · Q swap weapon · H eat onigiri</p>
-<script>
-const API_URL = '/api';
-const PLAYER_ID = 'default_save';
+<html lang="en">
 
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playSound(type) {
-  if(audioCtx.state === 'suspended') audioCtx.resume();
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  const now = audioCtx.currentTime;
-  switch(type) {
-    case 'attack':
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(400, now);
-      osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-      osc.start(now);
-      osc.stop(now + 0.1);
-      break;
-    case 'hit':
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(200, now);
-      osc.frequency.exponentialRampToValueAtTime(50, now + 0.15);
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
-      osc.start(now);
-      osc.stop(now + 0.15);
-      break;
-    case 'jump':
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(300, now);
-      osc.frequency.exponentialRampToValueAtTime(600, now + 0.1);
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-      osc.start(now);
-      osc.stop(now + 0.1);
-      break;
-    case 'coin':
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(800, now);
-      osc.frequency.setValueAtTime(1200, now + 0.05);
-      osc.frequency.setValueAtTime(1600, now + 0.1);
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
-      osc.start(now);
-      osc.stop(now + 0.15);
-      break;
-    case 'hurt':
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
-      osc.start(now);
-      osc.stop(now + 0.2);
-      break;
-    case 'special':
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(200, now);
-      osc.frequency.exponentialRampToValueAtTime(800, now + 0.3);
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
-      osc.start(now);
-      osc.stop(now + 0.4);
-      break;
-    case 'levelup':
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(400, now);
-      osc.frequency.setValueAtTime(600, now + 0.1);
-      osc.frequency.setValueAtTime(800, now + 0.2);
-      osc.frequency.setValueAtTime(1000, now + 0.3);
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
-      osc.start(now);
-      osc.stop(now + 0.5);
-      break;
-  }
-}
+<head>
+  <meta charset="utf-8">
+  <title>Meadow Brawlers</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
-async function saveGame() {
-  try {
-    const data = {
-      player_id: PLAYER_ID,
-      level: S.lvl,
-      points: S.pts,
-      coins: S.coins,
-      sword_level: S.sw,
-      gun_level: S.gn,
-      max_health: S.hp,
-      food_count: S.food,
-      weapon: S.w
-    };
-    const response = await fetch(API_URL + '/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    const result = await response.json();
-    if(result.success) {
-      const status = document.getElementById('save-status');
-      status.style.display = 'block';
-      setTimeout(() => status.style.display = 'none', 1500);
+  <style>
+    /* ==========================================================
+       THEME VARIABLES (light by default, dark via media query)
+       ========================================================== */
+    :root {
+      --bg: #efe6cc;
+      --fg: #33382b;
+      --card: #fffaf0;
+      --acc: #5f9e6e;
+      --btn: #f08a5d;
+      --btnfg: #fff;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
-  } catch(e) { console.log('Save failed:', e); }
-}
 
-async function loadGame() {
-  try {
-    const response = await fetch(API_URL + '/load?player_id=' + PLAYER_ID);
-    const result = await response.json();
-    if(result.success && result.data) {
-      const d = result.data;
-      S = {
-        lvl: d.level,
-        pts: d.points,
-        coins: d.coins,
-        sw: d.sword_level,
-        gn: d.gun_level,
-        hp: d.max_health,
-        w: d.weapon,
-        food: d.food_count
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #1b2a25;
+        --fg: #f0e9d2;
+        --card: #2a3b33;
+        --acc: #8fd1a0;
+        --btn: #e0764a;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #1b2a25;
+      --fg: #f0e9d2;
+      --card: #2a3b33;
+      --acc: #8fd1a0;
+      --btn: #e0764a;
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    /* ==========================================================
+       LAYOUT
+       ========================================================== */
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Trebuchet MS", Georgia, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    #wrap {
+      position: relative;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    canvas {
+      width: 100%;
+      display: block;
+      touch-action: none;
+      border-radius: 0 0 18px 18px;
+      background: #bfe3f5;
+    }
+
+    /* Overlay used for menu / shop / game-over screens */
+    #ui {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(30, 40, 30, .35);
+      overflow: auto;
+    }
+
+    /* ==========================================================
+       CARDS & BUTTONS
+       ========================================================== */
+    .card {
+      background: var(--card);
+      color: var(--fg);
+      padding: 18px 22px;
+      border-radius: 22px 8px 22px 8px;
+      max-width: 88%;
+      text-align: center;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, .18);
+    }
+
+    .card h1 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 5vw, 38px);
+    }
+
+    .card h2 {
+      margin: 0 0 6px;
+    }
+
+    .card p {
+      margin: 6px 0;
+      line-height: 1.4;
+    }
+
+    button {
+      font: inherit;
+      font-weight: bold;
+      background: var(--btn);
+      color: var(--btnfg);
+      border: 0;
+      border-radius: 14px;
+      padding: 10px 16px;
+      margin: 4px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, .25);
+    }
+
+    button:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .25);
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    button:focus-visible {
+      outline: 3px solid var(--acc);
+      outline-offset: 2px;
+    }
+
+    /* Shop item row */
+    .item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      margin: 6px 0;
+    }
+
+    .item small {
+      display: block;
+      opacity: .75;
+    }
+
+    /* ==========================================================
+       ON-SCREEN TOUCH CONTROLS
+       ========================================================== */
+    #pad {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      max-width: 900px;
+      padding: 10px;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #pad div {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #pad button {
+      width: 58px;
+      height: 58px;
+      font-size: 22px;
+      padding: 0;
+      margin: 0;
+      touch-action: none;
+    }
+
+    .hint {
+      font-size: 13px;
+      opacity: .8;
+      padding: 0 12px 14px;
+      text-align: center;
+    }
+
+    /* "Saved!" toast */
+    #save-status {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="save-status">Saved!</div>
+
+  <!-- Game canvas + overlay UI -->
+  <div id="wrap">
+    <canvas id="c" width="800" height="450" aria-label="Game"></canvas>
+    <div id="ui"></div>
+  </div>
+
+  <!-- Touch controls (each button maps to a keyboard code via data-k) -->
+  <div id="pad">
+    <div>
+      <button data-k="ArrowLeft" aria-label="Left">◀</button>
+      <button data-k="ArrowRight" aria-label="Right">▶</button>
+      <button data-k="ArrowUp" aria-label="Jump">⤒</button>
+    </div>
+    <div>
+      <button data-k="KeyQ" aria-label="Switch weapon">🔁</button>
+      <button data-k="KeyH" aria-label="Eat onigiri">🍙</button>
+      <button data-k="KeyL" aria-label="Special">✨</button>
+      <button data-k="KeyK" aria-label="Kick">🦶</button>
+      <button data-k="KeyJ" aria-label="Attack">⚔️</button>
+    </div>
+  </div>
+
+  <p class="hint">Keys: A/D or ←/→ move · W/↑/Space jump · J attack · K kick · L special · Q swap weapon · H eat onigiri</p>
+
+  <script>
+    /* ============================================================
+       CONFIGURATION
+       ============================================================ */
+    const API_URL = '/api';
+    const PLAYER_ID = 'default_save';
+
+    /* ============================================================
+       AUDIO — tiny synthesized sound effects (Web Audio API)
+       ============================================================ */
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    /**
+     * Play a short synthesized sound effect.
+     * @param {string} type - attack | hit | jump | coin | hurt | special | levelup
+     */
+    function playSound(type) {
+      // Browsers suspend audio until a user gesture; resume if needed
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+
+      switch (type) {
+        case 'attack':
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(400, now);
+          osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+          break;
+
+        case 'hit':
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(200, now);
+          osc.frequency.exponentialRampToValueAtTime(50, now + 0.15);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+          osc.start(now);
+          osc.stop(now + 0.15);
+          break;
+
+        case 'jump':
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(600, now + 0.1);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+          break;
+
+        case 'coin':
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(800, now);
+          osc.frequency.setValueAtTime(1200, now + 0.05);
+          osc.frequency.setValueAtTime(1600, now + 0.1);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+          osc.start(now);
+          osc.stop(now + 0.15);
+          break;
+
+        case 'hurt':
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.2);
+          break;
+
+        case 'special':
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(200, now);
+          osc.frequency.exponentialRampToValueAtTime(800, now + 0.3);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+          osc.start(now);
+          osc.stop(now + 0.4);
+          break;
+
+        case 'levelup':
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(400, now);
+          osc.frequency.setValueAtTime(600, now + 0.1);
+          osc.frequency.setValueAtTime(800, now + 0.2);
+          osc.frequency.setValueAtTime(1000, now + 0.3);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+          osc.start(now);
+          osc.stop(now + 0.5);
+          break;
+      }
+    }
+
+    /* ============================================================
+       SAVE / LOAD / RESET (server API)
+       ============================================================ */
+
+    /** Persist current progress to the server and flash a "Saved!" toast. */
+    async function saveGame() {
+      try {
+        const data = {
+          player_id: PLAYER_ID,
+          level: S.lvl,
+          points: S.pts,
+          coins: S.coins,
+          sword_level: S.sw,
+          gun_level: S.gn,
+          max_health: S.hp,
+          food_count: S.food,
+          weapon: S.w
+        };
+
+        const response = await fetch(API_URL + '/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json();
+
+        if (result.success) {
+          const status = document.getElementById('save-status');
+          status.style.display = 'block';
+          setTimeout(() => status.style.display = 'none', 1500);
+        }
+      } catch (e) {
+        console.log('Save failed:', e);
+      }
+    }
+
+    /**
+     * Load saved progress into global state `S`.
+     * @returns {Promise<boolean>} true if a save was found and loaded
+     */
+    async function loadGame() {
+      try {
+        const response = await fetch(API_URL + '/load?player_id=' + PLAYER_ID);
+        const result = await response.json();
+
+        if (result.success && result.data) {
+          const d = result.data;
+          S = {
+            lvl: d.level,
+            pts: d.points,
+            coins: d.coins,
+            sw: d.sword_level,
+            gn: d.gun_level,
+            hp: d.max_health,
+            w: d.weapon,
+            food: d.food_count
+          };
+          return true;
+        }
+      } catch (e) {
+        console.log('Load failed:', e);
+      }
+      return false;
+    }
+
+    /** Wipe the server-side save (used when starting a new game). */
+    async function resetGame() {
+      try {
+        await fetch(API_URL + '/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ player_id: PLAYER_ID })
+        });
+      } catch (e) {
+        console.log('Reset failed:', e);
+      }
+    }
+
+    /* ============================================================
+       GLOBALS & INPUT
+       ============================================================ */
+    const $ = id => document.getElementById(id),
+      C = $('c'),                 // canvas element
+      X = C.getContext('2d'),     // 2D drawing context
+      W = 800,                    // world width
+      H = 450,                    // world height
+      G = 372;                    // ground Y position
+
+    let K = {},        // currently pressed keys (by KeyboardEvent.code)
+      T = 0,           // global animation time (seconds)
+      mode = 'menu',   // menu | play | shop | over
+      S,               // persistent player stats (saved)
+      P,               // player entity for current level
+      B = [],          // enemy "blob bots"
+      BU = [],         // bullets / projectiles
+      TX = [],         // floating text effects
+      spawnT = 0,      // enemy spawn timer
+      shake = 0,       // screen shake time remaining
+      lvPts = 0,       // points earned this level
+      last = 0;        // previous frame timestamp
+
+    // Keyboard input (prevent page scrolling for movement keys)
+    addEventListener('keydown', e => {
+      K[e.code] = 1;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    });
+    addEventListener('keyup', e => K[e.code] = 0);
+
+    // On-screen touch buttons emulate key presses
+    document.querySelectorAll('[data-k]').forEach(b => {
+      const k = b.dataset.k;
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        K[k] = 1;
+      });
+      // Q and H are one-shot actions, so they are cleared by the game loop instead
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(v =>
+        b.addEventListener(v, () => {
+          if (k != 'KeyQ' && k != 'KeyH') K[k] = 0;
+        })
+      );
+    });
+
+    /* ============================================================
+       HELPERS & DATA TABLES
+       ============================================================ */
+    const pr = (...c) => c.some(k => K[k]),   // is any of these keys pressed?
+      goal = () => 80 + S.lvl * 50,           // points needed to clear current level
+      rnd = n => Math.random() * n | 0;       // random integer in [0, n)
+
+    // Comic-style hit words
+    const POW = ['BONK!', 'POW!', 'BOING!', 'SPLAT!', 'WHACK!', 'OOF!', 'PFFT!', 'ZAP!'],
+      // Enemy body colours and hat styles
+      COLS = ['#8fbf7f', '#f2b3c4', '#9ec5e8', '#f5d27a', '#c3a6e0'],
+      HATS = ['party', 'top', 'leaf', 'cone'];
+
+    // Level palettes: [sky top, sky bottom, ground, grass blades]
+    const PAL = [
+      ['#bfe3f5', '#fdf1d0', '#8fc27a', '#6aa86b'],
+      ['#f6c3a0', '#fde7b8', '#9bbf6e', '#79a45f'],
+      ['#a9d4cf', '#e9f3d0', '#7fb88f', '#5e9e7a'],
+      ['#3b4a7a', '#f3d9a4', '#5d8f78', '#3f7a62']
+    ];
+
+    /** Show (or hide, if html is empty) the overlay UI. */
+    function ui(h) {
+      const u = $('ui');
+      u.innerHTML = h;
+      u.style.display = h ? 'flex' : 'none';
+    }
+
+    /** Spawn a floating text effect. */
+    function fx(x, y, s, c) {
+      TX.push({ x, y, s, c: c || '#fff', t: .9 });
+    }
+
+    /* ============================================================
+       GAME FLOW
+       ============================================================ */
+
+    /** Start a fresh game with default stats and wipe the old save. */
+    async function newGame() {
+      S = { lvl: 1, pts: 0, coins: 0, sw: 1, gn: 0, hp: 100, w: 'sword', food: 1 };
+      await resetGame();
+      startLevel();
+    }
+
+    /** Continue from the saved game, or start a new one if none exists. */
+    async function continueGame() {
+      const loaded = await loadGame();
+      if (loaded) {
+        startLevel();
+      } else {
+        newGame();
+      }
+    }
+
+    /** Reset the player and enemies, then begin the current level. */
+    function startLevel() {
+      P = {
+        x: 150, y: G,       // position
+        vx: 0, vy: 0,       // velocity
+        f: 1,               // facing direction (1 right, -1 left)
+        hp: S.hp,           // current health
+        atk: 0,             // attack animation timer
+        kick: 0,            // kick animation timer
+        cd: 0,              // attack cooldown
+        kcd: 0,             // kick cooldown
+        en: 0,              // giggle (special) energy
+        inv: 0,             // invincibility timer
+        sp: 0               // special-effect timer
       };
-      return true;
+      B = [];
+      BU = [];
+      TX = [];
+      lvPts = 0;
+      spawnT = 1;
+      mode = 'play';
+      ui('');
+
+      // Every 5th level starts with a boss
+      if (S.lvl % 5 == 0) spawn(true);
+
+      fx(W / 2, 120, 'Level ' + S.lvl + (S.lvl % 5 == 0 ? ': BOSS BLOB!' : ''), '#fff3a0');
     }
-  } catch(e) { console.log('Load failed:', e); }
-  return false;
-}
 
-async function resetGame() {
-  try {
-    await fetch(API_URL + '/reset', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ player_id: PLAYER_ID })
-    });
-  } catch(e) { console.log('Reset failed:', e); }
-}
+    /**
+     * Spawn an enemy blob bot at a random screen edge.
+     * @param {boolean} boss - spawn a boss variant
+     */
+    function spawn(boss) {
+      const l = S.lvl,
+        hp = boss ? 200 + l * 20 : 28 + l * 7,
+        left = Math.random() < .5;
 
-const $=id=>document.getElementById(id),C=$('c'),X=C.getContext('2d'),W=800,H=450,G=372;
-let K={},T=0,mode='menu',S,P,B=[],BU=[],TX=[],spawnT=0,shake=0,lvPts=0,last=0;
-addEventListener('keydown',e=>{K[e.code]=1;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()});
-addEventListener('keyup',e=>K[e.code]=0);
-document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=1});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>{if(k!='KeyQ'&&k!='KeyH')K[k]=0}))});
-const pr=(...c)=>c.some(k=>K[k]),goal=()=>80+S.lvl*50,rnd=n=>Math.random()*n|0;
-const POW=['BONK!','POW!','BOING!','SPLAT!','WHACK!','OOF!','PFFT!','ZAP!'],COLS=['#8fbf7f','#f2b3c4','#9ec5e8','#f5d27a','#c3a6e0'],HATS=['party','top','leaf','cone'];
-const PAL=[['#bfe3f5','#fdf1d0','#8fc27a','#6aa86b'],['#f6c3a0','#fde7b8','#9bbf6e','#79a45f'],['#a9d4cf','#e9f3d0','#7fb88f','#5e9e7a'],['#3b4a7a','#f3d9a4','#5d8f78','#3f7a62']];
-function ui(h){const u=$('ui');u.innerHTML=h;u.style.display=h?'flex':'none'}
-function fx(x,y,s,c){TX.push({x,y,s,c:c||'#fff',t:.9})}
-async function newGame(){S={lvl:1,pts:0,coins:0,sw:1,gn:0,hp:100,w:'sword',food:1};await resetGame();startLevel()}
-async function continueGame(){const loaded = await loadGame();if(loaded){startLevel()}else{newGame()}}
-function startLevel(){P={x:150,y:G,vx:0,vy:0,f:1,hp:S.hp,atk:0,kick:0,cd:0,kcd:0,en:0,inv:0,sp:0};B=[];BU=[];TX=[];lvPts=0;spawnT=1;mode='play';ui('');
- if(S.lvl%5==0)spawn(true);fx(W/2,120,'Level '+S.lvl+(S.lvl%5==0?': BOSS BLOB!':''),'#fff3a0')}
-function spawn(boss){const l=S.lvl,hp=boss?200+l*20:28+l*7,left=Math.random()<.5;
- B.push({x:left?-30:W+30,y:G,vx:0,vy:0,f:1,hp,m:hp,s:boss?1.9:1,boss,g:!boss&&l>=2&&Math.random()<.35,cd:1+Math.random(),wind:0,hurt:0,col:COLS[rnd(5)],hat:HATS[rnd(4)],spd:boss?70:60+Math.random()*30+l*4})}
-function hitBots(cx,rx,d,kb){let n=0;for(const b of[...B])if(Math.abs(b.x-cx)<rx+10*b.s&&Math.abs(b.y-P.y)<70){hurtB(b,d,kb);n++}return n}
-function hurtB(b,d,kb){b.hp-=d;b.vx=(b.x<P.x?-1:1)*kb;b.vy=-250;b.hurt=.22;b.wind=0;gain(2);P.en=Math.min(100,P.en+7);fx(b.x,b.y-70*b.s,POW[rnd(8)]);playSound('hit');
- if(b.hp<=0){B.splice(B.indexOf(b),1);gain(b.boss?150:20);S.coins+=b.boss?120:8+S.lvl*2;fx(b.x,b.y-100,'+'+(b.boss?150:20)+' pts','#fff3a0');shake=.2;playSound('coin')}}
-function gain(n){S.pts+=n;lvPts+=n}
-function hurtP(d,dir){if(P.inv>0)return;P.hp-=d;P.inv=.7;P.vy=-300;P.x+=dir*30;fx(P.x,P.y-110,'OUCH!','#ffb0b0');shake=.25;playSound('hurt');
- if(P.hp<=0){mode='over';ui('<div class="card"><h2>Nap time! 😴</h2><p>The blobs won this round. Your upgrades are safe.</p><button onclick="startLevel()">Try level '+S.lvl+' again</button><button onclick="shop(0)">Visit shop</button></div>')}}
-function eat(){if(S.food>0&&P.hp<S.hp){S.food--;P.hp=Math.min(S.hp,P.hp+50);fx(P.x,P.y-110,'YUM! +50','#b8ffb8');playSound('jump')}}
-function upd(dt){T+=dt;const p=P;
- const ax=(pr('KeyD','ArrowRight')?1:0)-(pr('KeyA','ArrowLeft')?1:0);p.vx=ax*210;if(ax)p.f=ax;
- if(pr('KeyW','ArrowUp','Space')&&p.y>=G){p.vy=-620;playSound('jump')}
- p.vy+=1700*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>=G){p.y=G;p.vy=0}p.x=Math.max(20,Math.min(W-20,p.x));
- for(const k of['atk','kick','cd','kcd','inv','sp'])p[k]=Math.max(0,p[k]-dt);shake=Math.max(0,shake-dt);
- if(K.KeyJ&&p.cd<=0){if(S.w=='sword'){p.atk=.25;p.cd=.34;hitBots(p.x+p.f*38,52,8+S.sw*4,260)}else{p.atk=.12;p.cd=.3;BU.push({x:p.x+p.f*30,y:p.y-40,vx:p.f*650,d:7+S.gn*3,own:1})}playSound('attack')}
- if(K.KeyK&&p.kcd<=0){p.kick=.25;p.kcd=.5;if(!hitBots(p.x+p.f*34,40,10+S.sw*2,430))fx(p.x+p.f*40,p.y-30,'whiff!','#fff');playSound('attack')}
- if(K.KeyL&&p.en>=100){p.en=0;p.sp=.6;shake=.4;BU=BU.filter(b=>b.own);fx(p.x,p.y-120,'GIGGLE BLAST!!','#ffe27a');for(const b of[...B])if(Math.abs(b.x-p.x)<250)hurtB(b,30+S.lvl*3,520);playSound('special')}
- if(K.KeyQ){K.KeyQ=0;if(S.gn)S.w=S.w=='sword'?'gun':'sword';else fx(p.x,P.y-110,'Buy the blaster in the shop!','#fff')}
- if(K.KeyH){K.KeyH=0;eat()}
- spawnT-=dt;if(spawnT<=0&&B.length<Math.min(2+(S.lvl>>1),5)){spawn();spawnT=1.8}
- for(const b of B){const d=p.x-b.x;b.f=d>0?1:-1;b.cd-=dt;
-  if(b.hurt>0){b.hurt-=dt;b.vx*=.92}
-  else if(b.g){const w=Math.abs(d)<220?-b.f:Math.abs(d)>320?b.f:0;b.vx=w*b.spd;if(b.cd<=0){b.cd=1.8;BU.push({x:b.x+b.f*25,y:b.y-35,vx:b.f*280,d:6+S.lvl*1.5,own:0})}}
-  else if(b.wind>0){b.wind-=dt;b.vx=0;if(b.wind<=0&&Math.abs(d)<80*b.s&&Math.abs(p.y-b.y)<60)hurtP(b.boss?16+S.lvl*2:6+S.lvl*1.5,b.f)}
-  else if(Math.abs(d)>55*b.s)b.vx=b.f*b.spd;else{b.vx=0;if(b.cd<=0){b.wind=.4;b.cd=1.3+Math.random()}}
-  b.x=Math.max(-40,Math.min(W+40,b.x+b.vx*dt));b.vy+=1700*dt;b.y+=b.vy*dt;if(b.y>=G){b.y=G;b.vy=0}}
- for(const u of[...BU]){u.x+=u.vx*dt;let gone=u.x<-20||u.x>W+20;
-  if(u.own){for(const b of B)if(Math.abs(b.x-u.x)<24*b.s&&u.y<b.y&&u.y>b.y-70*b.s){hurtB(b,u.d,140);gone=true;break}}
-  else if(Math.abs(p.x-u.x)<18&&u.y<p.y&&u.y>p.y-70){hurtP(u.d,u.vx>0?1:-1);gone=true}
-  if(gone)BU.splice(BU.indexOf(u),1)}
- for(const t of[...TX]){t.t-=dt;t.y-=30*dt;if(t.t<=0)TX.splice(TX.indexOf(t),1)}
- if(lvPts>=goal()&&mode=='play'){const bonus=20+S.lvl*5;S.coins+=bonus;S.lvl++;playSound('levelup');saveGame();shop(bonus)}}
-function buy(i){const it=items()[i];if(S.coins>=it.c&&it.ok){S.coins-=it.c;it.f();saveGame();shop(-1)}}
-const items=()=>[
- {n:'🗡️ Noodle Sword Lv'+S.sw,d:'Slashier damage',c:45*S.sw,ok:S.sw<8,f:()=>S.sw++},
- {n:S.gn?'🔫 Bubble Blaster Lv'+S.gn:'🔫 Bubble Blaster',d:S.gn?'Pop-pop-ier damage':'Ranged fun! Press Q to swap',c:S.gn?60*S.gn:90,ok:S.gn<8,f:()=>{S.gn++;S.w='gun'}},
- {n:'🍎 Juice Heart',d:'+20 max health',c:50,ok:S.hp<220,f:()=>S.hp+=20},
- {n:'🍙 Onigiri ×'+S.food,d:'Heals 50 in a fight (H)',c:25,ok:S.food<9,f:()=>S.food++}];
-function shop(bonus){mode='shop';let h='<div class="card"><h2>'+(bonus>0?'Level '+(S.lvl-1)+' cleared! 🎉':'Meadow Shop 🛒')+'</h2><p>'+(bonus>0?'Bonus +'+bonus+' coins. ':'')+'Coins: <b>🪙 '+S.coins+'</b> · Points: '+S.pts+'</p>';
- items().forEach((it,i)=>{h+='<div class="item"><span><b>'+it.n+'</b><small>'+it.d+'</small></span><button onclick="buy('+i+')" '+(S.coins<it.c||!it.ok?'disabled':'')+'>'+(it.ok?'🪙 '+it.c:'MAX')+'</button></div>'});
- ui(h+'<button onclick="startLevel()">'+(bonus>0?'Go to level '+S.lvl:'Back to level '+S.lvl)+'</button></div>')}
-function menu(){ui('<div class="card"><h1>Meadow Brawlers 🌿</h1><p>A kid with a very big head vs. very silly blob bots.<br>Score points to level up, earn coins, shop for cool stuff.</p><p><small>Fill the Giggle meter by hitting bots, then press L (✨) for a mega blast.</small></p><button onclick="newGame()">New Game</button><button onclick="continueGame()">Continue</button></div>')}
-function ell(x,y,rx,ry,c){X.fillStyle=c;X.beginPath();X.ellipse(x,y,rx,ry,0,0,7);X.fill()}
-function txt(s,x,y,sz,c,a){X.font='bold '+sz+'px Trebuchet MS,sans-serif';X.textAlign=a||'center';X.lineWidth=4;X.strokeStyle='rgba(40,40,30,.7)';X.strokeText(s,x,y);X.fillStyle=c;X.fillText(s,x,y)}
-function bg(){const L=(S?S.lvl:1)-1,p=PAL[L%4],g=X.createLinearGradient(0,0,0,G);g.addColorStop(0,p[0]);g.addColorStop(1,p[1]);X.fillStyle=g;X.fillRect(0,0,W,H);
- if(L%4==3){X.fillStyle='#fff8d0';for(let i=0;i<30;i++)X.fillRect((i*97)%W,(i*53)%200,2,2)}
- const sg=X.createRadialGradient(620,90,5,620,90,110);sg.addColorStop(0,'rgba(255,250,210,1)');sg.addColorStop(.3,'rgba(255,240,180,.6)');sg.addColorStop(1,'rgba(255,240,180,0)');X.fillStyle=sg;X.fillRect(480,0,300,230);
- for(let i=0;i<4;i++){const x=((i*260+T*12)%(W+240))-120,y=60+i*28%90;X.fillStyle='rgba(255,255,255,.85)';for(const[dx,dy,r]of[[0,0,26],[28,-8,32],[58,2,24],[28,10,26]]){X.beginPath();X.arc(x+dx,y+dy,r,0,7);X.fill()}}
- for(const[c,a,o,y]of[['#9cc7a0',40,.011,250],[p[3],28,.017,290]]){X.fillStyle=c;X.beginPath();X.moveTo(0,H);for(let x=0;x<=W;x+=20)X.lineTo(x,y+Math.sin(x*o+a)*a);X.lineTo(W,H);X.fill()}
- X.fillStyle=p[2];X.fillRect(0,G-6,W,H-G+6);X.strokeStyle=p[3];X.lineWidth=3;X.lineCap='round';
- for(const x=10;x<W;x+=36){const s=Math.sin(T*2+x)*3;X.beginPath();X.moveTo(x,G+14);X.lineTo(x+s,G+2);X.moveTo(x+6,G+14);X.lineTo(x+8+s,G+5);X.stroke()}
- for(const x=25;x<W;x+=97){ell(x,G+24+(x%3)*6,3,3,['#fff','#ffd0e0','#ffe680'][x%3])}}
-function kid(){const p=P;X.save();X.translate(p.x,p.y);X.scale(p.f,1);if(p.inv>0&&((T*20)|0)%2)X.globalAlpha=.45;
- ell(0,0,22,6,'rgba(0,0,0,.18)');const wk=Math.abs(p.vx)>10&&p.y>=G?Math.sin(T*16)*8:0,air=p.y<G?6:0;
- X.lineCap='round';X.lineWidth=7;X.strokeStyle='#4b3f72';X.beginPath();X.moveTo(-5,-20);X.lineTo(-5+wk,-3-air);X.moveTo(5,-20);if(p.kick>0)X.lineTo(42,-30);else X.lineTo(5-wk,-3-air);X.stroke();
- ell(0,-34,15,18,'#e8553d');ell(0,-30,6,5,'#f7e3a1');
- X.save();X.translate(8,-40);
- if(S.w=='sword'){X.rotate(p.atk>0?-1+(1-p.atk/.25)*2.2:-.9);X.strokeStyle='#e6eef5';X.lineWidth=6;X.beginPath();X.moveTo(4,0);X.lineTo(46+S.sw*2,0);X.stroke();X.strokeStyle='#c9892f';X.lineWidth=5;X.beginPath();X.moveTo(6,-7);X.lineTo(6,7);X.stroke()}
- else{X.rotate(-.1);X.fillStyle='#5a6f9a';X.fillRect(0,-5,26,10);ell(32,0,p.atk>0?10:5,p.atk>0?10:5,'#a8dcff')}
- X.restore();
- ell(0,-66,22,21,'#ffd9b3');X.fillStyle='#5a3a22';X.beginPath();X.ellipse(0,-76,22,13,0,Math.PI,0);X.fill();
- for(const sx of[-14,-4,7]){X.beginPath();X.moveTo(sx,-84);X.lineTo(sx+5,-98);X.lineTo(sx+11,-84);X.fill()}
- for(const ex of[4,15]){ell(ex,-65,5,7,'#fff');ell(ex+1.5,-64,3,4,'#222')}
- ell(12,-55,4,2.5,'#ff9a9a');X.strokeStyle='#8a3b2a';X.lineWidth=2;X.beginPath();X.arc(9,-58,5,.2,Math.PI-.2);X.stroke();
- X.restore()}
-function bot(b){X.save();X.translate(b.x,b.y);const sq=1+Math.sin(T*8+b.x)*.04;X.scale(b.f*b.s,b.s*sq);
- ell(0,0,26,6,'rgba(0,0,0,.18)');if(b.hurt>0)X.globalAlpha=.8;
- const c=b.hurt>0?'#fff':b.col;ell(0,-26,27,26,c);ell(0,-14,18,10,'rgba(255,255,255,.35)');
- X.save();X.translate(14,-24);X.rotate(b.wind>0?-1.6+(1-b.wind/.4)*2.4:-.5);X.strokeStyle=b.g?'#444':'#a9743c';X.lineWidth=b.g?9:6;X.lineCap='round';X.beginPath();X.moveTo(0,0);X.lineTo(b.g?24:34,0);X.stroke();X.restore();
- for(const ex of[2,15])ell(ex,-30,6,8,'#fff'),ell(ex+2,-29,3,4,'#222');
- X.strokeStyle='#333';X.lineWidth=2.5;X.beginPath();if(b.wind>0){X.moveTo(-2,-42);X.lineTo(10,-38);X.moveTo(12,-38);X.lineTo(22,-42)}X.arc(10,-16,4,0,Math.PI);X.stroke();
- const h=b.hat;if(h=='party'){X.fillStyle='#ff6b9a';X.beginPath();X.moveTo(-10,-48);X.lineTo(8,-48);X.lineTo(0,-76);X.fill();ell(0,-76,3,3,'#fff')}
- else if(h=='top'){X.fillStyle='#2e2e3a';X.fillRect(-12,-70,24,22);X.fillRect(-18,-50,36,5)}
- else if(h=='leaf'){X.fillStyle='#4f9d58';X.beginPath();X.ellipse(0,-57,8,16,.4,0,7);X.fill()}
- else{X.fillStyle='#f0a030';X.beginPath();X.moveTo(-14,-48);X.lineTo(14,-48);X.lineTo(0,-72);X.fill()}
- X.restore();
- if(b.boss||b.hp<b.m){const w=44*b.s;X.fillStyle='rgba(0,0,0,.4)';X.fillRect(b.x-w/2,b.y-62*b.s-26,w,6);X.fillStyle='#ff7a7a';X.fillRect(b.x-w/2,b.y-62*b.s-26,w*Math.max(0,b.hp/b.m),6)}}
-function bar(x,y,w,v,c,l){X.fillStyle='rgba(30,30,20,.55)';
-X.fillRect(x,y,w,12);X.fillStyle=c;X.fillRect(x,y,w*Math.max(0,Math.min(1,v)),12);txt(l,x,y-3,12,'#fff','left')}
-function draw(){X.save();if(shake>0)X.translate((Math.random()-.5)*shake*20,(Math.random()-.5)*shake*20);bg();
- if(S&&P)
- {const all=[...B.map(b=>({y:b.y,f:()=>bot(b)})),{y:P.y,f:kid}].sort((a,b)=>a.y-b.y);all.forEach(o=>o.f());
-  for(const u of BU){ell(u.x,u.y,u.own?7:8,u.own?7:8,u.own?'#a8dcff':'#ff9f6b');ell(u.x-2,u.y-2,2,2,'#fff')}
-  if(P.sp>0){X.strokeStyle='rgba(255,230,120,'+P.sp+')';X.lineWidth=10;for(let i=0;i<3;i++){X.beginPath();X.arc(P.x,P.y-40,(.6-P.sp)*420+i*25,0,7);X.stroke()}}
-  for(const t of TX)txt(t.s,t.x,t.y,t.s.length>12?24:20,t.c);
-  bar(12,22,140,P.hp/S.hp,'#ff7a7a','❤ '+Math.ceil(P.hp)+'/'+S.hp);bar(12,50,140,P.en/100,'#ffd84f',P.en>=100?'✨ GIGGLE READY (L)':'✨ Giggle');
-  bar(W/2-100,22,200,lvPts/goal(),'#7fd18f','Level '+S.lvl+' points '+Math.min(lvPts,goal())+'/'+goal());
-  txt('🪙 '+S.coins,W-14,28,18,'#fff','right');txt((S.w=='sword'?'🗡️ Sword':'🔫 Blaster')+' · 🍙×'+S.food,W-14,52,15,'#fff','right')}
- X.restore()}
-function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;if(mode=='play')upd(dt);else T+=dt;draw();requestAnimationFrame(loop)}
-menu();requestAnimationFrame(loop);
-window.addEventListener('beforeunload', ()=>{if(S)saveGame()});
-</script></body></html>
+      B.push({
+        x: left ? -30 : W + 30,
+        y: G,
+        vx: 0,
+        vy: 0,
+        f: 1,
+        hp,
+        m: hp,                                           // max hp
+        s: boss ? 1.9 : 1,                               // size scale
+        boss,
+        g: !boss && l >= 2 && Math.random() < .35,       // is a ranged "gunner"
+        cd: 1 + Math.random(),                           // action cooldown
+        wind: 0,                                         // attack wind-up timer
+        hurt: 0,                                         // hurt-flash timer
+        col: COLS[rnd(5)],
+        hat: HATS[rnd(4)],
+        spd: boss ? 70 : 60 + Math.random() * 30 + l * 4
+      });
+    }
+
+    /**
+     * Damage all enemies within range of the player's attack.
+     * @returns {number} how many enemies were hit
+     */
+    function hitBots(cx, rx, d, kb) {
+      let n = 0;
+      for (const b of [...B])
+        if (Math.abs(b.x - cx) < rx + 10 * b.s && Math.abs(b.y - P.y) < 70) {
+          hurtB(b, d, kb);
+          n++;
+        }
+      return n;
+    }
+
+    /** Apply damage + knockback to an enemy; handle its death rewards. */
+    function hurtB(b, d, kb) {
+      b.hp -= d;
+      b.vx = (b.x < P.x ? -1 : 1) * kb;
+      b.vy = -250;
+      b.hurt = .22;
+      b.wind = 0;
+      gain(2);
+      P.en = Math.min(100, P.en + 7);
+      fx(b.x, b.y - 70 * b.s, POW[rnd(8)]);
+      playSound('hit');
+
+      if (b.hp <= 0) {
+        B.splice(B.indexOf(b), 1);
+        gain(b.boss ? 150 : 20);
+        S.coins += b.boss ? 120 : 8 + S.lvl * 2;
+        fx(b.x, b.y - 100, '+' + (b.boss ? 150 : 20) + ' pts', '#fff3a0');
+        shake = .2;
+        playSound('coin');
+      }
+    }
+
+    /** Award points (both total and for the current level). */
+    function gain(n) {
+      S.pts += n;
+      lvPts += n;
+    }
+
+    /** Damage the player (unless invincible); handles game over. */
+    function hurtP(d, dir) {
+      if (P.inv > 0) return;
+
+      P.hp -= d;
+      P.inv = .7;
+      P.vy = -300;
+      P.x += dir * 30;
+      fx(P.x, P.y - 110, 'OUCH!', '#ffb0b0');
+      shake = .25;
+      playSound('hurt');
+
+      if (P.hp <= 0) {
+        mode = 'over';
+        ui('<div class="card"><h2>Nap time! 😴</h2><p>The blobs won this round. Your upgrades are safe.</p><button onclick="startLevel()">Try level ' + S.lvl + ' again</button><button onclick="shop(0)">Visit shop</button></div>');
+      }
+    }
+
+    /** Eat an onigiri to heal 50 HP. */
+    function eat() {
+      if (S.food > 0 && P.hp < S.hp) {
+        S.food--;
+        P.hp = Math.min(S.hp, P.hp + 50);
+        fx(P.x, P.y - 110, 'YUM! +50', '#b8ffb8');
+        playSound('jump');
+      }
+    }
+
+    /* ============================================================
+       MAIN UPDATE LOOP (runs while mode == 'play')
+       ============================================================ */
+    function upd(dt) {
+      T += dt;
+      const p = P;
+
+      // ---- Player movement ----
+      const ax = (pr('KeyD', 'ArrowRight') ? 1 : 0) - (pr('KeyA', 'ArrowLeft') ? 1 : 0);
+      p.vx = ax * 210;
+      if (ax) p.f = ax;
+
+      // Jump (only when on the ground)
+      if (pr('KeyW', 'ArrowUp', 'Space') && p.y >= G) {
+        p.vy = -620;
+        playSound('jump');
+      }
+
+      // Gravity + integration + ground/edge clamping
+      p.vy += 1700 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y >= G) {
+        p.y = G;
+        p.vy = 0;
+      }
+      p.x = Math.max(20, Math.min(W - 20, p.x));
+
+      // Tick down timers
+      for (const k of ['atk', 'kick', 'cd', 'kcd', 'inv', 'sp']) p[k] = Math.max(0, p[k] - dt);
+      shake = Math.max(0, shake - dt);
+
+      // ---- Attack (J): sword swing or blaster shot ----
+      if (K.KeyJ && p.cd <= 0) {
+        if (S.w == 'sword') {
+          p.atk = .25;
+          p.cd = .34;
+          hitBots(p.x + p.f * 38, 52, 8 + S.sw * 4, 260);
+        } else {
+          p.atk = .12;
+          p.cd = .3;
+          BU.push({ x: p.x + p.f * 30, y: p.y - 40, vx: p.f * 650, d: 7 + S.gn * 3, own: 1 });
+        }
+        playSound('attack');
+      }
+
+      // ---- Kick (K) ----
+      if (K.KeyK && p.kcd <= 0) {
+        p.kick = .25;
+        p.kcd = .5;
+        if (!hitBots(p.x + p.f * 34, 40, 10 + S.sw * 2, 430)) fx(p.x + p.f * 40, p.y - 30, 'whiff!', '#fff');
+        playSound('attack');
+      }
+
+      // ---- Special (L): Giggle Blast, needs full energy ----
+      if (K.KeyL && p.en >= 100) {
+        p.en = 0;
+        p.sp = .6;
+        shake = .4;
+        BU = BU.filter(b => b.own);   // clears enemy projectiles
+        fx(p.x, p.y - 120, 'GIGGLE BLAST!!', '#ffe27a');
+        for (const b of [...B])
+          if (Math.abs(b.x - p.x) < 250) hurtB(b, 30 + S.lvl * 3, 520);
+        playSound('special');
+      }
+
+      // ---- Swap weapon (Q) ----
+      if (K.KeyQ) {
+        K.KeyQ = 0;
+        if (S.gn) S.w = S.w == 'sword' ? 'gun' : 'sword';
+        else fx(p.x, P.y - 110, 'Buy the blaster in the shop!', '#fff');
+      }
+
+      // ---- Eat (H) ----
+      if (K.KeyH) {
+        K.KeyH = 0;
+        eat();
+      }
+
+      // ---- Enemy spawning ----
+      spawnT -= dt;
+      if (spawnT <= 0 && B.length < Math.min(2 + (S.lvl >> 1), 5)) {
+        spawn();
+        spawnT = 1.8;
+      }
+
+      // ---- Enemy AI ----
+      for (const b of B) {
+        const d = p.x - b.x;
+        b.f = d > 0 ? 1 : -1;
+        b.cd -= dt;
+
+        if (b.hurt > 0) {
+          // Stunned: slide with friction
+          b.hurt -= dt;
+          b.vx *= .92;
+        } else if (b.g) {
+          // Gunner: keep distance and shoot
+          const w = Math.abs(d) < 220 ? -b.f : Math.abs(d) > 320 ? b.f : 0;
+          b.vx = w * b.spd;
+          if (b.cd <= 0) {
+            b.cd = 1.8;
+            BU.push({ x: b.x + b.f * 25, y: b.y - 35, vx: b.f * 280, d: 6 + S.lvl * 1.5, own: 0 });
+          }
+        } else if (b.wind > 0) {
+          // Melee wind-up, then strike if player is still in range
+          b.wind -= dt;
+          b.vx = 0;
+          if (b.wind <= 0 && Math.abs(d) < 80 * b.s && Math.abs(p.y - b.y) < 60)
+            hurtP(b.boss ? 16 + S.lvl * 2 : 6 + S.lvl * 1.5, b.f);
+        } else if (Math.abs(d) > 55 * b.s) {
+          // Chase the player
+          b.vx = b.f * b.spd;
+        } else {
+          // In range: start an attack wind-up when ready
+          b.vx = 0;
+          if (b.cd <= 0) {
+            b.wind = .4;
+            b.cd = 1.3 + Math.random();
+          }
+        }
+
+        // Move + gravity
+        b.x = Math.max(-40, Math.min(W + 40, b.x + b.vx * dt));
+        b.vy += 1700 * dt;
+        b.y += b.vy * dt;
+        if (b.y >= G) {
+          b.y = G;
+          b.vy = 0;
+        }
+      }
+
+      // ---- Projectiles ----
+      for (const u of [...BU]) {
+        u.x += u.vx * dt;
+        let gone = u.x < -20 || u.x > W + 20;
+
+        if (u.own) {
+          // Player bullet: check enemy hit
+          for (const b of B)
+            if (Math.abs(b.x - u.x) < 24 * b.s && u.y < b.y && u.y > b.y - 70 * b.s) {
+              hurtB(b, u.d, 140);
+              gone = true;
+              break;
+            }
+        } else if (Math.abs(p.x - u.x) < 18 && u.y < p.y && u.y > p.y - 70) {
+          // Enemy bullet: check player hit
+          hurtP(u.d, u.vx > 0 ? 1 : -1);
+          gone = true;
+        }
+
+        if (gone) BU.splice(BU.indexOf(u), 1);
+      }
+
+      // ---- Floating text ----
+      for (const t of [...TX]) {
+        t.t -= dt;
+        t.y -= 30 * dt;
+        if (t.t <= 0) TX.splice(TX.indexOf(t), 1);
+      }
+
+      // ---- Level complete ----
+      if (lvPts >= goal() && mode == 'play') {
+        const bonus = 20 + S.lvl * 5;
+        S.coins += bonus;
+        S.lvl++;
+        playSound('levelup');
+        saveGame();
+        shop(bonus);
+      }
+    }
+
+    /* ============================================================
+       SHOP
+       ============================================================ */
+
+    /** Buy the shop item at index i (if affordable and not maxed). */
+    function buy(i) {
+      const it = items()[i];
+      if (S.coins >= it.c && it.ok) {
+        S.coins -= it.c;
+        it.f();
+        saveGame();
+        shop(-1);
+      }
+    }
+
+    /** Shop catalogue: n = name, d = description, c = cost, ok = can buy, f = effect. */
+    const items = () => [
+      { n: '🗡️ Noodle Sword Lv' + S.sw, d: 'Slashier damage', c: 45 * S.sw, ok: S.sw < 8, f: () => S.sw++ },
+      {
+        n: S.gn ? '🔫 Bubble Blaster Lv' + S.gn : '🔫 Bubble Blaster',
+        d: S.gn ? 'Pop-pop-ier damage' : 'Ranged fun! Press Q to swap',
+        c: S.gn ? 60 * S.gn : 90,
+        ok: S.gn < 8,
+        f: () => { S.gn++; S.w = 'gun'; }
+      },
+      { n: '🍎 Juice Heart', d: '+20 max health', c: 50, ok: S.hp < 220, f: () => S.hp += 20 },
+      { n: '🍙 Onigiri ×' + S.food, d: 'Heals 50 in a fight (H)', c: 25, ok: S.food < 9, f: () => S.food++ }
+    ];
+
+    /**
+     * Render the shop overlay.
+     * @param {number} bonus - level-clear bonus coins (>0 after a level, 0/-1 otherwise)
+     */
+    function shop(bonus) {
+      mode = 'shop';
+
+      let h = '<div class="card"><h2>' + (bonus > 0 ? 'Level ' + (S.lvl - 1) + ' cleared! 🎉' : 'Meadow Shop 🛒') + '</h2><p>' + (bonus > 0 ? 'Bonus +' + bonus + ' coins. ' : '') + 'Coins: <b>🪙 ' + S.coins + '</b> · Points: ' + S.pts + '</p>';
+
+      items().forEach((it, i) => {
+        h += '<div class="item"><span><b>' + it.n + '</b><small>' + it.d + '</small></span><button onclick="buy(' + i + ')" ' + (S.coins < it.c || !it.ok ? 'disabled' : '') + '>' + (it.ok ? '🪙 ' + it.c : 'MAX') + '</button></div>';
+      });
+
+      ui(h + '<button onclick="startLevel()">' + (bonus > 0 ? 'Go to level ' + S.lvl : 'Back to level ' + S.lvl) + '</button></div>');
+    }
+
+    /** Render the main menu overlay. */
+    function menu() {
+      ui('<div class="card"><h1>Meadow Brawlers 🌿</h1><p>A kid with a very big head vs. very silly blob bots.<br>Score points to level up, earn coins, shop for cool stuff.</p><p><small>Fill the Giggle meter by hitting bots, then press L (✨) for a mega blast.</small></p><button onclick="newGame()">New Game</button><button onclick="continueGame()">Continue</button></div>');
+    }
+
+    /* ============================================================
+       RENDERING
+       ============================================================ */
+
+    /** Draw a filled ellipse. */
+    function ell(x, y, rx, ry, c) {
+      X.fillStyle = c;
+      X.beginPath();
+      X.ellipse(x, y, rx, ry, 0, 0, 7);
+      X.fill();
+    }
+
+    /** Draw outlined bold text. */
+    function txt(s, x, y, sz, c, a) {
+      X.font = 'bold ' + sz + 'px Trebuchet MS,sans-serif';
+      X.textAlign = a || 'center';
+      X.lineWidth = 4;
+      X.strokeStyle = 'rgba(40,40,30,.7)';
+      X.strokeText(s, x, y);
+      X.fillStyle = c;
+      X.fillText(s, x, y);
+    }
+
+    /** Draw the scrolling background: sky, sun, clouds, hills, ground, grass, flowers. */
+    function bg() {
+      const L = (S ? S.lvl : 1) - 1,
+        p = PAL[L % 4],
+        g = X.createLinearGradient(0, 0, 0, G);
+
+      // Sky gradient
+      g.addColorStop(0, p[0]);
+      g.addColorStop(1, p[1]);
+      X.fillStyle = g;
+      X.fillRect(0, 0, W, H);
+
+      // Stars on every 4th palette (night level)
+      if (L % 4 == 3) {
+        X.fillStyle = '#fff8d0';
+        for (let i = 0; i < 30; i++) X.fillRect((i * 97) % W, (i * 53) % 200, 2, 2);
+      }
+
+      // Sun glow
+      const sg = X.createRadialGradient(620, 90, 5, 620, 90, 110);
+      sg.addColorStop(0, 'rgba(255,250,210,1)');
+      sg.addColorStop(.3, 'rgba(255,240,180,.6)');
+      sg.addColorStop(1, 'rgba(255,240,180,0)');
+      X.fillStyle = sg;
+      X.fillRect(480, 0, 300, 230);
+
+      // Drifting clouds
+      for (let i = 0; i < 4; i++) {
+        const x = ((i * 260 + T * 12) % (W + 240)) - 120,
+          y = 60 + i * 28 % 90;
+        X.fillStyle = 'rgba(255,255,255,.85)';
+        for (const [dx, dy, r] of [[0, 0, 26], [28, -8, 32], [58, 2, 24], [28, 10, 26]]) {
+          X.beginPath();
+          X.arc(x + dx, y + dy, r, 0, 7);
+          X.fill();
+        }
+      }
+
+      // Two layers of rolling hills
+      for (const [c, a, o, y] of [['#9cc7a0', 40, .011, 250], [p[3], 28, .017, 290]]) {
+        X.fillStyle = c;
+        X.beginPath();
+        X.moveTo(0, H);
+        for (let x = 0; x <= W; x += 20) X.lineTo(x, y + Math.sin(x * o + a) * a);
+        X.lineTo(W, H);
+        X.fill();
+      }
+
+      // Ground
+      X.fillStyle = p[2];
+      X.fillRect(0, G - 6, W, H - G + 6);
+
+      // Swaying grass blades
+      X.strokeStyle = p[3];
+      X.lineWidth = 3;
+      X.lineCap = 'round';
+      for (let x = 10; x < W; x += 36) {
+        const s = Math.sin(T * 2 + x) * 3;
+        X.beginPath();
+        X.moveTo(x, G + 14);
+        X.lineTo(x + s, G + 2);
+        X.moveTo(x + 6, G + 14);
+        X.lineTo(x + 8 + s, G + 5);
+        X.stroke();
+      }
+
+      // Flowers
+      for (let x = 25; x < W; x += 97) {
+        ell(x, G + 24 + (x % 3) * 6, 3, 3, ['#fff', '#ffd0e0', '#ffe680'][x % 3]);
+      }
+    }
+
+    /** Draw the player character (big-headed kid) with sword/blaster. */
+    function kid() {
+      const p = P;
+      X.save();
+      X.translate(p.x, p.y);
+      X.scale(p.f, 1);   // flip horizontally based on facing
+
+      // Blink while invincible
+      if (p.inv > 0 && ((T * 20) | 0) % 2) X.globalAlpha = .45;
+
+      // Shadow
+      ell(0, 0, 22, 6, 'rgba(0,0,0,.18)');
+
+      // Legs (walk cycle / jump pose / kick)
+      const wk = Math.abs(p.vx) > 10 && p.y >= G ? Math.sin(T * 16) * 8 : 0,
+        air = p.y < G ? 6 : 0;
+      X.lineCap = 'round';
+      X.lineWidth = 7;
+      X.strokeStyle = '#4b3f72';
+      X.beginPath();
+      X.moveTo(-5, -20);
+      X.lineTo(-5 + wk, -3 - air);
+      X.moveTo(5, -20);
+      if (p.kick > 0) X.lineTo(42, -30);
+      else X.lineTo(5 - wk, -3 - air);
+      X.stroke();
+
+      // Body + belly
+      ell(0, -34, 15, 18, '#e8553d');
+      ell(0, -30, 6, 5, '#f7e3a1');
+
+      // Weapon
+      X.save();
+      X.translate(8, -40);
+      if (S.w == 'sword') {
+        X.rotate(p.atk > 0 ? -1 + (1 - p.atk / .25) * 2.2 : -.9);
+        X.strokeStyle = '#e6eef5';
+        X.lineWidth = 6;
+        X.beginPath();
+        X.moveTo(4, 0);
+        X.lineTo(46 + S.sw * 2, 0);
+        X.stroke();
+        X.strokeStyle = '#c9892f';
+        X.lineWidth = 5;
+        X.beginPath();
+        X.moveTo(6, -7);
+        X.lineTo(6, 7);
+        X.stroke();
+      } else {
+        X.rotate(-.1);
+        X.fillStyle = '#5a6f9a';
+        X.fillRect(0, -5, 26, 10);
+        ell(32, 0, p.atk > 0 ? 10 : 5, p.atk > 0 ? 10 : 5, '#a8dcff');
+      }
+      X.restore();
+
+      // Head
+      ell(0, -66, 22, 21, '#ffd9b3');
+
+      // Hair
+      X.fillStyle = '#5a3a22';
+      X.beginPath();
+      X.ellipse(0, -76, 22, 13, 0, Math.PI, 0);
+      X.fill();
+      for (const sx of [-14, -4, 7]) {
+        X.beginPath();
+        X.moveTo(sx, -84);
+        X.lineTo(sx + 5, -98);
+        X.lineTo(sx + 11, -84);
+        X.fill();
+      }
+
+      // Eyes
+      for (const ex of [4, 15]) {
+        ell(ex, -65, 5, 7, '#fff');
+        ell(ex + 1.5, -64, 3, 4, '#222');
+      }
+
+      // Cheek + smile
+      ell(12, -55, 4, 2.5, '#ff9a9a');
+      X.strokeStyle = '#8a3b2a';
+      X.lineWidth = 2;
+      X.beginPath();
+      X.arc(9, -58, 5, .2, Math.PI - .2);
+      X.stroke();
+
+      X.restore();
+    }
+
+    /** Draw an enemy blob bot (body, weapon, face, hat, health bar). */
+    function bot(b) {
+      X.save();
+      X.translate(b.x, b.y);
+      const sq = 1 + Math.sin(T * 8 + b.x) * .04;   // squish animation
+      X.scale(b.f * b.s, b.s * sq);
+
+      // Shadow
+      ell(0, 0, 26, 6, 'rgba(0,0,0,.18)');
+      if (b.hurt > 0) X.globalAlpha = .8;
+
+      // Body (flashes white when hurt) + belly highlight
+      const c = b.hurt > 0 ? '#fff' : b.col;
+      ell(0, -26, 27, 26, c);
+      ell(0, -14, 18, 10, 'rgba(255,255,255,.35)');
+
+      // Arm + club / gun
+      X.save();
+      X.translate(14, -24);
+      X.rotate(b.wind > 0 ? -1.6 + (1 - b.wind / .4) * 2.4 : -.5);
+      X.strokeStyle = b.g ? '#444' : '#a9743c';
+      X.lineWidth = b.g ? 9 : 6;
+      X.lineCap = 'round';
+      X.beginPath();
+      X.moveTo(0, 0);
+      X.lineTo(b.g ? 24 : 34, 0);
+      X.stroke();
+      X.restore();
+
+      // Eyes
+      for (const ex of [2, 15]) {
+        ell(ex, -30, 6, 8, '#fff');
+        ell(ex + 2, -29, 3, 4, '#222');
+      }
+
+      // Angry brows (during wind-up) + mouth
+      X.strokeStyle = '#333';
+      X.lineWidth = 2.5;
+      X.beginPath();
+      if (b.wind > 0) {
+        X.moveTo(-2, -42);
+        X.lineTo(10, -38);
+        X.moveTo(12, -38);
+        X.lineTo(22, -42);
+      }
+      X.arc(10, -16, 4, 0, Math.PI);
+      X.stroke();
+
+      // Hat
+      const h = b.hat;
+      if (h == 'party') {
+        X.fillStyle = '#ff6b9a';
+        X.beginPath();
+        X.moveTo(-10, -48);
+        X.lineTo(8, -48);
+        X.lineTo(0, -76);
+        X.fill();
+        ell(0, -76, 3, 3, '#fff');
+      } else if (h == 'top') {
+        X.fillStyle = '#2e2e3a';
+        X.fillRect(-12, -70, 24, 22);
+        X.fillRect(-18, -50, 36, 5);
+      } else if (h == 'leaf') {
+        X.fillStyle = '#4f9d58';
+        X.beginPath();
+        X.ellipse(0, -57, 8, 16, .4, 0, 7);
+        X.fill();
+      } else {
+        X.fillStyle = '#f0a030';
+        X.beginPath();
+        X.moveTo(-14, -48);
+        X.lineTo(14, -48);
+        X.lineTo(0, -72);
+        X.fill();
+      }
+      X.restore();
+
+      // Health bar (always for bosses, otherwise once damaged)
+      if (b.boss || b.hp < b.m) {
+        const w = 44 * b.s;
+        X.fillStyle = 'rgba(0,0,0,.4)';
+        X.fillRect(b.x - w / 2, b.y - 62 * b.s - 26, w, 6);
+        X.fillStyle = '#ff7a7a';
+        X.fillRect(b.x - w / 2, b.y - 62 * b.s - 26, w * Math.max(0, b.hp / b.m), 6);
+      }
+    }
+
+    /** Draw a HUD bar with a label. */
+    function bar(x, y, w, v, c, l) {
+      X.fillStyle = 'rgba(30,30,20,.55)';
+      X.fillRect(x, y, w, 12);
+      X.fillStyle = c;
+      X.fillRect(x, y, w * Math.max(0, Math.min(1, v)), 12);
+      txt(l, x, y - 3, 12, '#fff', 'left');
+    }
+
+    /** Render one full frame. */
+    function draw() {
+      X.save();
+
+      // Screen shake
+      if (shake > 0) X.translate((Math.random() - .5) * shake * 20, (Math.random() - .5) * shake * 20);
+
+      bg();
+
+      if (S && P) {
+        // Draw characters sorted by Y (depth order)
+        const all = [...B.map(b => ({ y: b.y, f: () => bot(b) })), { y: P.y, f: kid }].sort((a, b) => a.y - b.y);
+        all.forEach(o => o.f());
+
+        // Projectiles
+        for (const u of BU) {
+          ell(u.x, u.y, u.own ? 7 : 8, u.own ? 7 : 8, u.own ? '#a8dcff' : '#ff9f6b');
+          ell(u.x - 2, u.y - 2, 2, 2, '#fff');
+        }
+
+        // Special-attack shockwave rings
+        if (P.sp > 0) {
+          X.strokeStyle = 'rgba(255,230,120,' + P.sp + ')';
+          X.lineWidth = 10;
+          for (let i = 0; i < 3; i++) {
+            X.beginPath();
+            X.arc(P.x, P.y - 40, (.6 - P.sp) * 420 + i * 25, 0, 7);
+            X.stroke();
+          }
+        }
+
+        // Floating texts
+        for (const t of TX) txt(t.s, t.x, t.y, t.s.length > 12 ? 24 : 20, t.c);
+
+        // HUD
+        bar(12, 22, 140, P.hp / S.hp, '#ff7a7a', '❤ ' + Math.ceil(P.hp) + '/' + S.hp);
+        bar(12, 50, 140, P.en / 100, '#ffd84f', P.en >= 100 ? '✨ GIGGLE READY (L)' : '✨ Giggle');
+        bar(W / 2 - 100, 22, 200, lvPts / goal(), '#7fd18f', 'Level ' + S.lvl + ' points ' + Math.min(lvPts, goal()) + '/' + goal());
+        txt('🪙 ' + S.coins, W - 14, 28, 18, '#fff', 'right');
+        txt((S.w == 'sword' ? '🗡️ Sword' : '🔫 Blaster') + ' · 🍙×' + S.food, W - 14, 52, 15, '#fff', 'right');
+      }
+
+      X.restore();
+    }
+
+    /** requestAnimationFrame loop: update (if playing) then draw. */
+    function loop(t) {
+      const dt = Math.min(.033, (t - last) / 1000 || 0);   // clamp dt to avoid big jumps
+      last = t;
+      if (mode == 'play') upd(dt);
+      else T += dt;
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    /* ============================================================
+       BOOTSTRAP
+       ============================================================ */
+    menu();
+    requestAnimationFrame(loop);
+
+    // Auto-save when the page is closed
+    window.addEventListener('beforeunload', () => { if (S) saveGame(); });
+  </script>
+</body>
+
+</html>
