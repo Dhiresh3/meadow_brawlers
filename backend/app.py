@@ -2,6 +2,7 @@ from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 import mysql.connector
 import os
+from typing import Any, cast
 from config import DB_CONFIG
 
 # Get the absolute path to the static folder
